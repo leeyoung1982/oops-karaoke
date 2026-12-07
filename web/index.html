@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>oOps karaoke</title>
+<style>
+:root {
+  --paper: #F3F0EA;
+  --ivory: #FAF8F5;
+  --rule: #E2DDD3;
+  --ink: #202426;
+  --night: #16181A;
+  --dim: #6E6A63;
+  --flame: #FF5A05;
+  --flame-deep: #D94600;
+  --petal: #D63F04;
+  --olive: #5C7544;
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", sans-serif;
+  --serif: "Newsreader", Georgia, "Songti SC", serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 15px/1.5 var(--ui); -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--olive); outline-offset: 2px; }
+h2 { font: 600 21px/1.2 var(--serif); margin: 0 0 12px; }
+.count { font: 600 14px var(--ui); color: var(--petal); margin-left: 6px; font-variant-numeric: tabular-nums; }
+
+/* 大屏 */
+.screen { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: 100vh; }
+.stage { display: flex; flex-direction: column; min-width: 0; padding: 20px 0 20px 20px; }
+.video { position: relative; flex: 1; min-height: 0; background: #000; border-radius: 14px; overflow: hidden; }
+.video iframe, #player { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.idle {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; text-align: center; padding: 24px; background: var(--night);
+}
+.idle .mascot { width: clamp(120px, 17vw, 208px); height: auto; margin: -8px 0 -14px; }
+.idle p { margin: 0; color: #A8A297; max-width: 30em; }
+.idle .big { font: 600 clamp(34px, 4.6vw, 60px)/1.15 var(--serif); color: var(--paper); }
+.idle .sub { font: 500 clamp(18px, 2vw, 26px)/1.25 var(--serif); color: var(--flame); }
+.side { display: flex; flex-direction: column; gap: 22px; padding: 20px; overflow-y: auto; }
+.remote-hint { display: flex; gap: 14px; align-items: center; color: var(--dim); font-size: 13px; }
+.remote-hint img { width: 92px; height: 92px; border-radius: 8px; background: #fff; padding: 4px; border: 1px solid var(--rule); }
+.remote-hint b { display: block; color: var(--ink); font-size: 15px; }
+
+/* 正在唱 */
+.now { padding: 16px 0 6px; min-width: 0; }
+.now .title {
+  font: 600 30px/1.25 var(--serif); color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.now .next { font: 500 16px/1.4 var(--ui); color: var(--olive); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now .next:empty { display: none; }
+.controls { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.btn {
+  background: var(--ivory); border: 1px solid var(--rule); border-radius: 999px; padding: 8px 18px; min-height: 40px;
+}
+.btn:hover { border-color: var(--dim); }
+.btn.main { background: var(--flame); border-color: var(--flame); color: var(--night); font-weight: 600; }
+.btn.main:hover { background: var(--flame-deep); border-color: var(--flame-deep); }
+.btn.on { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 600; }
+.btn:disabled { opacity: .4; cursor: default; }
+
+/* 调音 */
+.mixer { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 22px; padding-top: 14px; }
+.fader label { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); }
+.fader output { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: none; margin: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #CFC8BB; }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 26px; margin-top: -11px; border-radius: 3px;
+  background: var(--ink); border: 0;
+}
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--rule); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 26px; border-radius: 3px; background: var(--ink); border: 0; }
+.sound { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--dim); flex-wrap: wrap; }
+.sound .lamp { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; }
+.sound.ok .lamp { background: var(--olive); }
+.sound.bad { color: var(--petal); }
+.sound.bad .lamp { background: var(--petal); }
+.meter { width: 120px; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; flex: none; }
+.meter i { display: block; height: 100%; width: 0; background: var(--olive); }
+.meter i.hot { background: var(--flame); }
+.sound .btn { padding: 4px 14px; min-height: 30px; font-size: 13px; color: var(--ink); }
+
+/* 搜索与列表 */
+.searchbar { display: flex; gap: 8px; flex-wrap: wrap; }
+.searchbar input {
+  flex: 1; min-width: 0; background: var(--ivory); border: 1px solid var(--rule); border-radius: 999px; padding: 9px 16px; min-height: 42px;
+}
+.searchbar input::placeholder { color: var(--dim); }
+ul { list-style: none; margin: 0; padding: 0; }
+.row { display: flex; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.row img { width: 80px; height: 45px; object-fit: cover; border-radius: 8px; flex: none; background: var(--ivory); }
+.row .no { width: 22px; flex: none; color: var(--petal); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.row .info { flex: 1; min-width: 0; }
+.row .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+.row .m { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .btn { padding: 6px 13px; min-height: 34px; font-size: 13px; flex: none; }
+.row.blocked img { opacity: .55; }
+.note { color: var(--dim); font-size: 13px; margin: 10px 0 0; }
+.note.warn { color: var(--petal); }
+
+.crafted {
+  margin-top: auto; align-self: flex-start; display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 12px 4px 6px; border: 1px solid var(--rule); border-radius: 999px;
+  font-size: 13px; font-weight: 600; color: var(--ink); background: var(--paper);
+}
+.crafted img { width: 24px; height: 24px; display: block; }
+
+/* 手机 */
+.remote { display: none; flex-direction: column; min-height: 100vh; padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
+.tabs { display: flex; position: sticky; top: 0; z-index: 2; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.tabs button { flex: 1; background: none; border: 0; padding: 14px 0; color: var(--dim); border-bottom: 2px solid transparent; }
+.tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--flame); font-weight: 600; }
+.pane { padding: 16px; }
+.remote .mixer { grid-template-columns: 1fr; }
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; background: var(--ivory); border-top: 1px solid var(--rule);
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+}
+.bar .now { padding: 0; }
+.bar .now .title { font-size: 19px; }
+.bar .now .next { font-size: 13px; }
+.bar .controls { margin-top: 8px; }
+.bar .controls .btn { flex: 1; padding: 8px 6px; }
+
+body.is-remote .screen { display: none; }
+body.is-remote .remote { display: flex; }
+@media (max-width: 900px) {
+  .screen { grid-template-columns: 1fr; height: auto; }
+  .stage { padding: 12px; }
+  .video { flex: none; aspect-ratio: 16 / 9; }
+  .mixer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="screen">
+  <main class="stage">
+    <div class="video">
+      <div id="player"></div>
+      <iframe id="bili" title="B站播放器" allow="autoplay; fullscreen" allowfullscreen hidden></iframe>
+      <div class="idle" id="idle">
+        <img class="mascot" src="/oops.png" alt="">
+        <div class="big" id="idleBig">oOps karaoke</div>
+        <div class="sub" id="idleSub">话筒握好了，就差一首歌</div>
+        <p id="idleNote">在右边搜索歌名，或者用手机扫码点歌。</p>
+        <button class="btn main" id="unlock" hidden>开始播放</button>
+        <button class="btn main" id="openExt" hidden>打开 YouTube 窗口</button>
+      </div>
+    </div>
+    <div data-slot="now"></div>
+    <div data-slot="mixer"></div>
+  </main>
+  <aside class="side">
+    <div class="remote-hint" id="hint" hidden>
+      <img id="qr" alt="手机点歌二维码">
+      <div><b>手机扫码点歌</b>手机和这台 Mac 要连同一个 Wi-Fi<br><span id="remoteUrl"></span></div>
+    </div>
+    <section data-slot="queue"></section>
+    <section data-slot="search"></section>
+    <span class="crafted"><img src="/oops.png" alt="">Crafted by Butea</span>
+  </aside>
+</div>
+
+<div class="remote">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="search" aria-selected="true">点歌</button>
+    <button role="tab" data-tab="queue" aria-selected="false">已点<span class="count" data-count></span></button>
+    <button role="tab" data-tab="mixer" aria-selected="false">调音</button>
+  </div>
+  <div class="pane" data-pane="search" data-slot="search"></div>
+  <div class="pane" data-pane="queue" data-slot="queue" hidden></div>
+  <div class="pane" data-pane="mixer" data-slot="mixer" hidden></div>
+  <div class="bar" data-slot="now"></div>
+</div>
+
+<template id="tpl-now">
+  <div class="now">
+    <div class="title" data-title>还没有点歌</div>
+    <div class="next" data-next></div>
+    <div class="controls">
+      <button class="btn main" data-act="next">切歌</button>
+      <button class="btn" data-act="replay">重唱</button>
+      <button class="btn" data-act="pause">暂停</button>
+      <button class="btn" data-act="mute">话筒静音</button>
+    </div>
+    <p class="note" data-ext hidden></p>
+  </div>
+</template>
+
+<template id="tpl-mixer">
+  <div class="mixer">
+    <div class="fader"><label>话筒音量 <output></output></label><input type="range" data-fx="mic" min="0" max="2" step="0.02" aria-label="话筒音量"></div>
+    <div class="fader"><label>混响 <output></output></label><input type="range" data-fx="reverb" min="0" max="1" step="0.01" aria-label="混响"></div>
+    <div class="fader"><label>回声 <output></output></label><input type="range" data-fx="echo" min="0" max="1" step="0.01" aria-label="回声"></div>
+    <div class="fader"><label>伴奏音量 <output></output></label><input type="range" data-fx="music" min="0" max="100" step="1" aria-label="伴奏音量"></div>
+    <div class="sound">
+      <span class="lamp"></span><span data-status></span>
+      <span class="meter" title="话筒电平"><i></i></span>
+      <button class="btn" data-act="route" hidden>把伴奏也切到声卡</button>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-queue">
+  <h2>已点歌曲<span class="count" data-count></span></h2>
+  <ul data-list></ul>
+  <p class="note" data-empty>还没有排队的歌。</p>
+</template>
+
+<template id="tpl-search">
+  <h2>点歌</h2>
+  <form class="searchbar">
+    <input type="search" placeholder="歌名或歌手" aria-label="歌名或歌手" autocomplete="off" enterkeyhint="search">
+    <button class="btn main">搜索</button>
+    <button type="button" class="btn" data-bilisearch>去B站找</button>
+    <button type="button" class="btn" data-bilipaste hidden>粘贴B站链接</button>
+  </form>
+  <p class="note" data-msg>搜索用的是 YouTube 的 KTV 伴奏。B站的歌：点“去B站找”，复制视频链接，回来粘贴就会直接点上。</p>
+  <ul data-results></ul>
+</template>
+
+<script>
+const isRemote = location.pathname.startsWith('/remote');
+document.body.classList.toggle('is-remote', isRemote);
+const root = document.querySelector(isRemote ? '.remote' : '.screen');
+root.querySelectorAll('[data-slot]').forEach(el => {
+  el.append(document.getElementById('tpl-' + el.dataset.slot).content.cloneNode(true));
+});
+const $ = s => root.querySelector(s);
+const $$ = s => [...root.querySelectorAll(s)];
+
+let S = null;
+let dragging = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : undefined);
+  return r.json();
+}
+async function act(path, body) { S = await api(path, body || {}); render(); }
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function songRow(song, lead) {
+  const li = el('li', 'row');
+  if (lead) li.append(lead);
+  const info = el('div', 'info');
+  info.append(el('div', 't', song.title), el('div', 'm', [song.dur, song.by].filter(Boolean).join('  ')));
+  li.append(info);
+  return li;
+}
+function thumb(id) {
+  const img = el('img');
+  img.loading = 'lazy'; img.alt = '';
+  img.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg';
+  return img;
+}
+
+let queueKey = '';
+function render() {
+  if (!S) return;
+  const cur = S.current;
+  $('[data-title]').textContent = cur ? cur.title : '还没有点歌';
+  $('[data-next]').textContent = S.queue.length ? '下一首  ' + S.queue[0].title : '';
+  $('[data-act=next]').disabled = !cur;
+  $('[data-act=replay]').disabled = !cur;
+  const pause = $('[data-act=pause]');
+  const src = cur ? cur.src : '';
+  pause.disabled = !cur || src === 'bili' || src === 'ytx';
+  const ext = $('[data-ext]');
+  ext.hidden = !(src === 'bili' || src === 'ytx');
+  ext.textContent = src === 'bili' ? 'B站的歌：播放、暂停和音量在画面上操作，唱完点“切歌”。'
+    : src === 'ytx' ? '这首在 YouTube 窗口里播放：暂停和音量在那个窗口操作，唱完点“切歌”。' : '';
+  pause.textContent = S.paused ? '继续' : '暂停';
+  pause.classList.toggle('on', S.paused);
+  const mute = $('[data-act=mute]');
+  mute.textContent = S.fx.muted ? '话筒已静音' : '话筒静音';
+  mute.classList.toggle('on', S.fx.muted);
+
+  $$('[data-count]').forEach(e => e.textContent = S.queue.length || '');
+  const key = JSON.stringify(S.queue.map(q => q.id));
+  if (key !== queueKey) {
+    queueKey = key;
+    const list = $('[data-list]');
+    list.replaceChildren(...S.queue.map((song, i) => {
+      const li = songRow(song, el('span', 'no', i + 1));
+      if (i > 0) {
+        const top = el('button', 'btn', '置顶');
+        top.onclick = () => act('/api/queue/top', { index: i });
+        li.append(top);
+      }
+      const rm = el('button', 'btn', '删除');
+      rm.onclick = () => act('/api/queue/remove', { index: i });
+      li.append(rm);
+      return li;
+    }));
+    $('[data-empty]').hidden = S.queue.length > 0;
+  }
+
+  $$('[data-fx]').forEach(inp => {
+    const k = inp.dataset.fx;
+    if (dragging !== k) inp.value = S.fx[k];
+    const v = Number(inp.value);
+    inp.previousElementSibling.querySelector('output').textContent =
+      k === 'music' ? Math.round(v) : Math.round(v * 100);
+  });
+
+  const a = S.audio;
+  const sound = $('.sound');
+  sound.classList.toggle('ok', a.running);
+  sound.classList.toggle('bad', !a.running);
+  let text = a.status;
+  if (a.running && !a.routed) text += '。伴奏现在从“' + a.systemOutput + '”出声';
+  $('[data-status]').textContent = text;
+  $('[data-act=route]').hidden = !(a.running && !a.routed);
+  const bar = $('.meter i');
+  bar.style.width = Math.min(100, Math.sqrt(a.level) * 100) + '%';
+  bar.classList.toggle('hot', a.level > 0.9);
+
+  if (!isRemote) renderScreen();
+}
+
+root.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const a = b.dataset.act;
+  if (a === 'mute') act('/api/fx', { muted: !S.fx.muted });
+  else act('/api/' + a);
+});
+
+let fxTimer = null;
+$$('[data-fx]').forEach(inp => {
+  inp.addEventListener('input', () => {
+    dragging = inp.dataset.fx;
+    S.fx[dragging] = Number(inp.value);
+    render();
+    clearTimeout(fxTimer);
+    const k = dragging;
+    fxTimer = setTimeout(() => api('/api/fx', { [k]: Number(inp.value) }), 60);
+  });
+  inp.addEventListener('change', () => { dragging = null; });
+});
+
+// 搜索
+const form = $('.searchbar');
+const msg = $('[data-msg]');
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = form.querySelector('input').value.trim();
+  if (!q) return;
+  if (isBili(q)) { addBili(q); return; }
+  msg.className = 'note'; msg.textContent = '正在搜索';
+  $('[data-results]').replaceChildren();
+  try {
+    const r = await api('/api/search?q=' + encodeURIComponent(ktvQuery(q)));
+    if (r.error) { msg.className = 'note warn'; msg.textContent = r.error; return; }
+    const blocked = r.results.filter(s => s.embed === false).length;
+    msg.textContent = !r.results.length ? '没有找到，换个写法试试，比如加上歌手名。'
+      : blocked ? '最后 ' + blocked + ' 首只能在 YouTube 窗口里播放，也可以点歌。' : '';
+    $('[data-results]').replaceChildren(...r.results.map(song => {
+      const li = songRow(song, thumb(song.id));
+      if (song.embed === false) {
+        li.classList.add('blocked');
+        li.querySelector('.m').textContent = '轮到它时在 YouTube 窗口里播放';
+        const add = el('button', 'btn', '点歌');
+        add.onclick = async () => {
+          add.disabled = true; add.textContent = '已点';
+          await act('/api/queue', { ...song, src: 'ytx' });
+        };
+        li.append(add);
+        return li;
+      }
+      const add = el('button', 'btn main', '点歌');
+      add.onclick = async () => {
+        add.disabled = true; add.textContent = '已点';
+        await act('/api/queue', song);
+      };
+      li.append(add);
+      return li;
+    }));
+  } catch {
+    msg.className = 'note warn'; msg.textContent = '连不上 oOps karaoke，确认 Mac 上的程序还开着。';
+  }
+});
+
+function ktvQuery(q) { return /ktv|伴奏|卡拉/i.test(q) ? q : q + ' KTV 伴奏'; }
+
+let biliQuery = '';
+const isBili = t => /BV[0-9A-Za-z]{10}|b23\.tv\//.test(t);
+
+async function addBili(text) {
+  let id = (text.match(/BV[0-9A-Za-z]{10}/) || [])[0];
+  const short = (text.match(/https:\/\/b23\.tv\/[0-9A-Za-z]+/) || [])[0];
+  msg.className = 'note';
+  try {
+    if (!id && short) {
+      msg.textContent = '正在打开短链接';
+      const r = await api('/api/resolve?u=' + encodeURIComponent(short));
+      if (r.error) { msg.className = 'note warn'; msg.textContent = r.error; return; }
+      id = r.id;
+    }
+    if (!id) { msg.className = 'note warn'; msg.textContent = '没有认出 B站视频链接，请粘贴完整链接或 BV 号。'; return; }
+    const title = (text.match(/【(.+?)】/) || [])[1] || (biliQuery ? biliQuery + '（B站）' : 'B站视频 ' + id);
+    biliQuery = '';
+    await act('/api/queue', { id, src: 'bili', title, dur: 'B站' });
+    form.querySelector('input').value = '';
+    msg.textContent = '已点：' + title;
+  } catch {
+    msg.className = 'note warn'; msg.textContent = '连不上 oOps karaoke，确认 Mac 上的程序还开着。';
+  }
+}
+
+// 粘贴进搜索框的如果是 B站链接，直接点歌，不用再按搜索
+form.querySelector('input').addEventListener('paste', e => {
+  const t = (e.clipboardData || window.clipboardData).getData('text');
+  if (isBili(t)) { e.preventDefault(); addBili(t); }
+});
+
+// 剪贴板只有在 localhost 或 https 页面上才读得到，所以这个按钮在手机上不显示
+const pasteBtn = $('[data-bilipaste]');
+if (window.isSecureContext && navigator.clipboard && navigator.clipboard.readText) {
+  pasteBtn.hidden = false;
+  pasteBtn.addEventListener('click', async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (isBili(t)) addBili(t);
+      else { msg.className = 'note warn'; msg.textContent = '剪贴板里不是 B站视频链接。先在 B站复制视频链接再点这里。'; }
+    } catch {
+      msg.className = 'note warn'; msg.textContent = '浏览器没有允许读取剪贴板。直接在搜索框里粘贴也可以。';
+    }
+  });
+}
+
+$('[data-bilisearch]').addEventListener('click', () => {
+  const q = form.querySelector('input').value.trim();
+  biliQuery = q;
+  const url = q ? 'https://search.bilibili.com/all?keyword=' + encodeURIComponent(ktvQuery(q)) : 'https://www.bilibili.com/';
+  window.open(url, '_blank', 'noopener');
+});
+
+// 手机标签页
+$$('[data-tab]').forEach(t => t.addEventListener('click', () => {
+  $$('[data-tab]').forEach(x => x.setAttribute('aria-selected', x === t));
+  $$('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== t.dataset.tab);
+}));
+
+// 大屏播放器
+let player = null, ready = false, unlocked = !!window.KTV_APP, localSeq = -1, lastPaused = false, lastVol = -1;
+
+// 频道禁止嵌入的歌：在 YouTube 自己的网站窗口里播放，切歌时把窗口关掉
+let extWin = null;
+function openExt(focusOnly) {
+  const cur = S && S.current;
+  if (!cur || cur.src !== 'ytx') return;
+  const url = 'https://www.youtube.com/watch?v=' + cur.id;
+  if (extWin && !extWin.closed) { if (!focusOnly) extWin.location.href = url; extWin.focus(); }
+  else extWin = window.open(url, 'ktv-youtube', 'popup,width=1280,height=760');
+}
+function closeExt() {
+  if (extWin && !extWin.closed) extWin.close();
+  extWin = null;
+}
+
+function renderScreen() {
+  if (S.remote && $('#hint').hidden) {
+    $('#qr').src = '/api/qr.png';
+    $('#remoteUrl').textContent = S.remote;
+    $('#hint').hidden = false;
+  }
+  const cur = S.current;
+  const ytx = !!cur && cur.src === 'ytx';
+  const waiting = !!cur && !unlocked;
+  $('#idle').hidden = !!cur && unlocked && !ytx;
+  $('#unlock').hidden = !waiting;
+  $('#openExt').hidden = !(ytx && unlocked);
+  $('#openExt').textContent = extWin && !extWin.closed ? '回到 YouTube 窗口' : '打开 YouTube 窗口';
+  $('#idleBig').textContent = cur && (waiting || ytx) ? cur.title : 'oOps karaoke';
+  $('#idleSub').textContent = waiting ? '已经点好了'
+    : ytx ? (extWin && !extWin.closed ? '正在 YouTube 窗口里播放' : '这首要在 YouTube 窗口里播放')
+    : '话筒握好了，就差一首歌';
+  $('#idleNote').textContent = waiting ? '浏览器要先点一下才允许出声，之后会自动连播。'
+    : ytx ? (extWin && !extWin.closed ? '唱完回到这里点“切歌”。' : '浏览器拦住了新窗口，点下面的按钮打开。想让它以后自动打开，在地址栏里允许这个页面弹出窗口。')
+    : '在右边搜索歌名，或者用手机扫码点歌。';
+  if (!ready || !unlocked) return;
+  if (S.playSeq !== localSeq) {
+    localSeq = S.playSeq;
+    lastPaused = false;
+    const frame = $('#bili');
+    const src = cur ? cur.src : '';
+    if (src !== 'bili') { frame.hidden = true; frame.src = 'about:blank'; }
+    if (src !== 'ytx') closeExt();
+    if (src === 'bili') {
+      player.stopVideo();
+      frame.src = 'https://player.bilibili.com/player.html?bvid=' + cur.id + '&autoplay=1&high_quality=1&danmaku=0';
+      frame.hidden = false;
+    } else if (src === 'ytx') {
+      player.stopVideo();
+      openExt();
+    } else if (cur) player.loadVideoById(cur.id);
+    else player.stopVideo();
+    render();
+    return;
+  }
+  if (cur && (cur.src || 'yt') === 'yt' && S.paused !== lastPaused) {
+    lastPaused = S.paused;
+    if (S.paused) player.pauseVideo(); else player.playVideo();
+  }
+  if (S.fx.music !== lastVol) { lastVol = S.fx.music; player.setVolume(lastVol); }
+}
+
+if (!isRemote) {
+  $('#unlock').addEventListener('click', () => { unlocked = true; render(); });
+  $('#openExt').addEventListener('click', () => { openExt(true); render(); });
+  root.addEventListener('pointerdown', () => { if (!unlocked && !(S && S.current)) unlocked = true; }, true);
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player('player', {
+      playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3 },
+      events: {
+        onReady: () => { ready = true; render(); },
+        onStateChange: e => { if (e.data === 0) act('/api/ended', { seq: localSeq }); },
+        onError: () => {
+          const m = $('[data-msg]');
+          m.className = 'note warn';
+          m.textContent = '“' + (S.current ? S.current.title : '这首歌') + '”不允许在这里播放，已跳到下一首。';
+          act('/api/ended', { seq: localSeq });
+        },
+      },
+    });
+  };
+  const s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  document.head.append(s);
+}
+
+async function poll() {
+  try { S = await api('/api/state'); render(); }
+  catch {
+    const st = $('[data-status]');
+    st.textContent = '连不上 oOps karaoke，确认 Mac 上的程序还开着。';
+    $('.sound').className = 'sound bad';
+  }
+}
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>
