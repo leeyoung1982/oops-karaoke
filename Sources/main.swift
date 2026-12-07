@@ -438,9 +438,9 @@ func route(_ c: NWConnection, _ method: String, _ target: String, _ body: Data) 
     case ("GET", "/"), ("GET", "/remote"):
         let html = (try? Data(contentsOf: URL(fileURLWithPath: webDir).appendingPathComponent("index.html"))) ?? Data()
         send(c, "200 OK", "text/html; charset=utf-8", html)
-    case ("GET", "/oops.png"):
-        let png = (try? Data(contentsOf: URL(fileURLWithPath: webDir).appendingPathComponent("oops.png"))) ?? Data()
-        send(c, "200 OK", "image/png", png)
+    case ("GET", "/oops.png"), ("GET", "/oops-head.svg"):
+        let file = (try? Data(contentsOf: URL(fileURLWithPath: webDir).appendingPathComponent(String(path.dropFirst())))) ?? Data()
+        send(c, "200 OK", path.hasSuffix(".svg") ? "image/svg+xml" : "image/png", file)
     case ("GET", "/api/state"):
         sendJSON(c, stateJSON())
     case ("GET", "/api/qr.png"):
@@ -525,9 +525,18 @@ func receive(_ c: NWConnection, _ buf: Data) {
             let head = String(decoding: buf[..<r.lowerBound], as: UTF8.self)
             let lines = head.components(separatedBy: "\r\n")
             let first = lines[0].split(separator: " ")
-            var len = 0
-            for l in lines.dropFirst() where l.lowercased().hasPrefix("content-length:") {
-                len = Int(l.dropFirst(15).trimmingCharacters(in: .whitespaces)) ?? 0
+            var len = 0, host = "", origin = ""
+            for l in lines.dropFirst() {
+                let low = l.lowercased()
+                if low.hasPrefix("content-length:") { len = Int(l.dropFirst(15).trimmingCharacters(in: .whitespaces)) ?? -1 }
+                else if low.hasPrefix("host:") { host = low.dropFirst(5).trimmingCharacters(in: .whitespaces) }
+                else if low.hasPrefix("origin:") { origin = low.dropFirst(7).trimmingCharacters(in: .whitespaces) }
+            }
+            // 只接受发给本机或局域网地址的请求，其他网页不能借浏览器来操作点歌和调音
+            let hosts = (["localhost", "127.0.0.1"] + (lanAddress().map { [$0] } ?? [])).map { "\($0):\(port)" }
+            if len < 0 || !hosts.contains(host) || (!origin.isEmpty && origin != "http://" + host) {
+                send(c, "403 Forbidden", "text/plain", Data())
+                return
             }
             let body = buf[r.upperBound...]
             if first.count >= 2, len <= 65536, body.count >= len {
